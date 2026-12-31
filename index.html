@@ -408,6 +408,80 @@
     html.dark .btn-danger-outline:hover { background-color: rgba(248, 113, 113, 0.16); }
     html.dark .focus-ring:focus { box-shadow: 0 0 0 2px rgba(20, 184, 166, 0.4); }
 
+    
+    /* Camera Barcode Scanner Styles (Safari iOS/macOS & Chrome) */
+    .scanner-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      max-height: 290px;
+      background: #0b0f19;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .scanner-video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .scanner-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .scanner-frame {
+      position: relative;
+      width: 78%;
+      height: 54%;
+      max-width: 300px;
+      max-height: 165px;
+      border-radius: 10px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.36);
+      border: 2px solid rgba(255, 255, 255, 0.45);
+    }
+    .scanner-frame::before, .scanner-frame::after {
+      content: "";
+      position: absolute;
+      width: 24px; height: 24px;
+      border-color: #2dd4bf;
+      border-style: solid;
+    }
+    .scanner-frame::before { top: -2px; right: -2px; border-width: 3px 3px 0 0; border-radius: 0 10px 0 0; }
+    .scanner-frame::after { bottom: -2px; left: -2px; border-width: 0 0 3px 3px; border-radius: 0 0 0 10px; }
+    .scanner-line {
+      position: absolute;
+      left: 6%; right: 6%;
+      height: 2px;
+      background: #2dd4bf;
+      box-shadow: 0 0 10px rgba(45, 212, 191, 0.9);
+      animation: scanSweep 2.1s ease-in-out infinite;
+    }
+    @keyframes scanSweep {
+      0%, 100% { top: 12%; }
+      50% { top: 86%; }
+    }
+    .cam-icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      padding: 0.45rem 0.7rem;
+      border-radius: 0.5rem;
+      border: 1px solid var(--border);
+      background: var(--secondary);
+      color: var(--foreground);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .cam-icon-btn:hover { opacity: 0.88; }
+
     /* Print Area Styling */
     #print-area { display: none; }
     @media print {
@@ -487,13 +561,14 @@
             <button data-curr-mode="BOTH" class="curr-btn px-2 py-1 rounded-md font-medium whitespace-nowrap">مزدوج</button>
           </div>
 
-          <!-- Barcode Quick Lookup -->
-          <button id="btn-quick-scan" type="button" title="بحث سريع بالباركود"
-            class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-xs font-medium flex items-center gap-1.5 whitespace-nowrap">
-            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path d="M3 5v14M7 5v14M10 5v14M14 5v14M17 5v14M21 5v14"/>
+          <!-- Barcode Quick Lookup (Typing + Phone Camera) -->
+          <button id="btn-quick-scan" type="button" title="فحص سريع بالباركود (كتابة أو كاميرا)"
+            class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/>
+              <path d="M7 12h10"/>
             </svg>
-            <span class="hidden sm:inline">فحص باركود</span>
+            <span>فحص باركود</span>
           </button>
 
           <!-- Theme Toggle -->
@@ -570,6 +645,7 @@
   <!-- Dedicated Print Container -->
   <div id="print-area"></div>
 
+  <script src="./vendor/zxing.min.js"></script>
   <script>
     (function () {
       "use strict";
@@ -1042,6 +1118,7 @@
       }
 
       function closeModal() {
+        stopActiveScanner();
         document.getElementById("modal-root").innerHTML = "";
       }
 
@@ -1120,6 +1197,7 @@
       }
 
       function switchTab(tab) {
+        stopActiveScanner();
         state.ui.activeTab = tab;
         render();
       }
@@ -1593,7 +1671,10 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs font-medium mb-1">مسح باركود لاختيار الصنف</label>
-                    <input id="qm-barcode" type="text" placeholder="امسح أو اكتب الباركود..." class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs sm:text-sm font-mono" />
+                    <div class="flex gap-1.5">
+                      <input id="qm-barcode" type="text" placeholder="امسح أو اكتب الباركود..." class="flex-1 px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs sm:text-sm font-mono focus-ring" />
+                      <button id="qm-cam-btn" type="button" class="cam-icon-btn" title="مسح بالكاميرا">${CAMERA_ICON_SVG}<span>كاميرا</span></button>
+                    </div>
                   </div>
                   <div>
                     <label class="block text-xs font-medium mb-1">نوع الحركة</label>
@@ -1673,7 +1754,8 @@
               <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
                   <input id="count-scan" type="text" placeholder="امسح الباركود لزيادة العد (+1) تلقائياً..."
-                    class="flex-1 min-w-[220px] px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs sm:text-sm font-mono" />
+                    class="flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs sm:text-sm font-mono focus-ring" />
+                  <button id="count-cam-btn" type="button" class="cam-icon-btn" title="جرد مستمر بكاميرا الهاتف">${CAMERA_ICON_SVG}<span>مسح بالكاميرا</span></button>
                 </div>
                 <div class="flex items-center gap-2 flex-wrap">
                   <button data-action="count-fill-all" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-xs">تعبئة بالكميات الحالية</button>
@@ -1851,7 +1933,8 @@
                 <!-- Add Item Row -->
                 <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap gap-2 items-center">
                   <input id="invd-barcode" type="text" placeholder="امسح الباركود + Enter لإضافة الصنف فوراً..."
-                    class="flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs sm:text-sm font-mono" />
+                    class="flex-1 min-w-[160px] px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs sm:text-sm font-mono focus-ring" />
+                  <button id="invd-cam-btn" type="button" class="cam-icon-btn" title="إضافة أصناف بكاميرا الهاتف">${CAMERA_ICON_SVG}<span>كاميرا</span></button>
                   <select id="invd-pick-prod" class="flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs sm:text-sm">
                     <option value="">— أو اختر صنفاً لإضافته —</option>
                     ${state.products.map(p => `<option value="${p.id}">${esc(p.name)} (${p.qty} ${esc(p.unit)})</option>`).join("")}
@@ -2357,10 +2440,10 @@
       /* =========================================================
          17. MODALS: PRODUCT, CATEGORIES, RATE, BARCODE, PRINT
          ========================================================= */
-      function openProductModal(productId = null) {
+      function openProductModal(productId = null, prefillBarcode = "") {
         const p = productId ? getProduct(productId) : null;
         const isEdit = !!p;
-        const defBarcode = p ? p.barcode : genRandomBarcode();
+        const defBarcode = p ? p.barcode : (prefillBarcode || genRandomBarcode());
         const body = `
           <form id="product-form" class="space-y-3">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2387,9 +2470,11 @@
               <div>
                 <label class="block text-xs font-medium mb-1">الباركود (Code 128)</label>
                 <div class="flex gap-1.5">
-                  <input id="pf-barcode" type="text" value="${esc(defBarcode)}" class="flex-1 px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs sm:text-sm font-mono" />
+                  <input id="pf-barcode" type="text" value="${esc(defBarcode)}" class="flex-1 min-w-0 px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs sm:text-sm font-mono focus-ring" />
+                  <button id="pf-cam-btn" type="button" class="cam-icon-btn" title="مسح الباركود بالكاميرا">${CAMERA_ICON_SVG}</button>
                   <button id="pf-gen-bc" type="button" class="px-2.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-xs whitespace-nowrap">توليد</button>
                 </div>
+                <div id="pf-cam-slot" class="hidden mt-2"></div>
               </div>
               <div class="grid grid-cols-2 gap-2">
                 <div>
@@ -2474,6 +2559,27 @@
         document.getElementById("pf-gen-bc").addEventListener("click", () => {
           bcInput.value = genRandomBarcode();
           refreshBc();
+        });
+        const pfCamSlot = document.getElementById("pf-cam-slot");
+        document.getElementById("pf-cam-btn").addEventListener("click", () => {
+          if (!pfCamSlot.classList.contains("hidden")) {
+            stopActiveScanner();
+            pfCamSlot.classList.add("hidden");
+            pfCamSlot.innerHTML = "";
+            return;
+          }
+          pfCamSlot.classList.remove("hidden");
+          mountCameraScanner(pfCamSlot, {
+            continuous: false,
+            onScan(code) {
+              bcInput.value = code;
+              refreshBc();
+              stopActiveScanner();
+              pfCamSlot.classList.add("hidden");
+              pfCamSlot.innerHTML = "";
+              toast("تم التقاط الباركود: " + code);
+            }
+          });
         });
 
         document.getElementById("pf-submit").addEventListener("click", () => {
@@ -2702,38 +2808,374 @@
         });
       }
 
-      function openQuickScanModal() {
+      const CAMERA_ICON_SVG = `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`;
+      let activeScanCleanup = null;
+
+      function stopActiveScanner() {
+        if (typeof activeScanCleanup === "function") {
+          try { activeScanCleanup(); } catch (e) {}
+          activeScanCleanup = null;
+        }
+      }
+
+      function playScanBeep() {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            const ctx = new AudioCtx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.value = 1280;
+            gain.gain.value = 0.14;
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.09);
+            setTimeout(() => { try { ctx.close(); } catch (e) {} }, 180);
+          }
+        } catch (e) {}
+        try { if (navigator.vibrate) navigator.vibrate(70); } catch (e) {}
+      }
+
+      function createZXingReader() {
+        if (!window.ZXing || !window.ZXing.BrowserMultiFormatReader) return null;
+        const F = window.ZXing.BarcodeFormat;
+        const hints = new Map();
+        hints.set(window.ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+          F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E,
+          F.CODE_128, F.CODE_39, F.CODE_93,
+          F.ITF, F.CODABAR, F.QR_CODE
+        ]);
+        hints.set(window.ZXing.DecodeHintType.TRY_HARDER, true);
+        return new window.ZXing.BrowserMultiFormatReader(hints, 220);
+      }
+
+      function describeCameraError(err) {
+        const name = (err && err.name) || "";
+        if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+          return "تم رفض صلاحية الكاميرا. اسمح بها من إعدادات المتصفح (Safari / Chrome) ثم أعد المحاولة.";
+        }
+        if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+          return "لم يتم العثور على كاميرا في هذا الجهاز. يمكنك المسح من صورة أو الكتابة.";
+        }
+        if (name === "NotReadableError" || name === "TrackStartError") {
+          return "الكاميرا مستخدمة من تطبيق آخر حالياً. أغلقه ثم حاول مجدداً.";
+        }
+        if (!window.isSecureContext) {
+          return "الكاميرا المباشرة تتطلب رابط HTTPS آمن. يمكنك استخدام زر «التقاط صورة» أدناه.";
+        }
+        return "تعذّر تشغيل الكاميرا المباشرة. جرّب زر «التقاط صورة» أدناه.";
+      }
+
+      function mountCameraScanner(container, opts = {}) {
+        stopActiveScanner();
+        const continuous = !!opts.continuous;
+        const onScan = typeof opts.onScan === "function" ? opts.onScan : () => {};
+        const idSuffix = Math.random().toString(36).slice(2, 7);
+        let facingMode = "environment";
+        let reader = null;
+        let activeStream = null;
+        let torchOn = false;
+        let disposed = false;
+        let paused = false;
+        let rafTimer = null;
+        let lastCode = "";
+        let lastTime = 0;
+
+        container.innerHTML = `
+          <div class="space-y-2">
+            <div class="scanner-box">
+              <video id="cam-vid-${idSuffix}" class="scanner-video" playsinline webkit-playsinline muted autoplay></video>
+              <div class="scanner-overlay">
+                <div class="scanner-frame"><div class="scanner-line"></div></div>
+              </div>
+              <div id="cam-msg-${idSuffix}" class="hidden absolute inset-0 flex items-center justify-center p-4 text-center text-xs" style="background:rgba(11,15,25,0.88);color:#f1f5f9;"></div>
+            </div>
+            <div id="cam-status-${idSuffix}" class="text-xs text-center text-[var(--muted-foreground)]">جارٍ تشغيل الكاميرا...</div>
+            <div class="flex flex-wrap items-center justify-center gap-1.5">
+              <button id="cam-switch-${idSuffix}" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-xs font-medium">تبديل الكاميرا</button>
+              <button id="cam-torch-${idSuffix}" type="button" class="hidden px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-xs font-medium">الفلاش</button>
+              <button id="cam-resume-${idSuffix}" type="button" class="hidden px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold">مسح باركود آخر</button>
+              <label class="cursor-pointer px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-xs font-medium">
+                التقاط / صورة
+                <input id="cam-file-${idSuffix}" type="file" accept="image/*" capture="environment" class="hidden" />
+              </label>
+            </div>
+          </div>`;
+
+        const videoEl = document.getElementById(`cam-vid-${idSuffix}`);
+        const msgEl = document.getElementById(`cam-msg-${idSuffix}`);
+        const statusEl = document.getElementById(`cam-status-${idSuffix}`);
+        const torchBtn = document.getElementById(`cam-torch-${idSuffix}`);
+        const resumeBtn = document.getElementById(`cam-resume-${idSuffix}`);
+        const switchBtn = document.getElementById(`cam-switch-${idSuffix}`);
+        const fileInp = document.getElementById(`cam-file-${idSuffix}`);
+
+        function showErr(text) {
+          if (!msgEl) return;
+          msgEl.textContent = text;
+          msgEl.classList.remove("hidden");
+          if (statusEl) statusEl.textContent = "يمكنك الكتابة أو التقاط صورة للباركود";
+        }
+
+        function stopStreamOnly() {
+          if (rafTimer) { clearTimeout(rafTimer); rafTimer = null; }
+          try { if (reader) reader.reset(); } catch (e) {}
+          reader = null;
+          if (activeStream) {
+            try { activeStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+            activeStream = null;
+          }
+          try { if (videoEl && videoEl.srcObject) { videoEl.srcObject.getTracks().forEach(t => t.stop()); videoEl.srcObject = null; } } catch (e) {}
+          torchOn = false;
+          if (torchBtn) torchBtn.classList.add("hidden");
+        }
+
+        function handleCode(raw) {
+          if (disposed || paused) return;
+          const code = String(raw || "").trim();
+          if (!code) return;
+          const now = Date.now();
+          if (code === lastCode && now - lastTime < 1400) return;
+          lastCode = code;
+          lastTime = now;
+          playScanBeep();
+          if (statusEl) statusEl.textContent = "تمت القراءة: " + code;
+          if (!continuous) {
+            paused = true;
+            stopStreamOnly();
+            if (resumeBtn) resumeBtn.classList.remove("hidden");
+          }
+          onScan(code);
+        }
+
+        function detectTorch(stream) {
+          try {
+            const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
+            if (!track || typeof track.getCapabilities !== "function") return;
+            const caps = track.getCapabilities();
+            if (caps && caps.torch && torchBtn) {
+              torchBtn.classList.remove("hidden");
+              torchBtn.textContent = "الفلاش: إيقاف";
+            }
+          } catch (e) {}
+        }
+
+        async function startCamera() {
+          if (disposed) return;
+          stopStreamOnly();
+          paused = false;
+          if (msgEl) msgEl.classList.add("hidden");
+          if (resumeBtn) resumeBtn.classList.add("hidden");
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showErr(describeCameraError({}));
+            return;
+          }
+          if (statusEl) statusEl.textContent = "وجّه الكاميرا نحو الباركود...";
+          const constraints = {
+            audio: false,
+            video: {
+              facingMode: { ideal: facingMode },
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            }
+          };
+
+          try {
+            const zReader = createZXingReader();
+            if (zReader) {
+              reader = zReader;
+              await reader.decodeFromConstraints(constraints, videoEl, (result, err) => {
+                if (disposed || paused) return;
+                if (videoEl && videoEl.srcObject && !activeStream) {
+                  activeStream = videoEl.srcObject;
+                  detectTorch(activeStream);
+                }
+                if (result && typeof result.getText === "function") {
+                  handleCode(result.getText());
+                }
+              });
+              if (videoEl && videoEl.srcObject) {
+                activeStream = videoEl.srcObject;
+                detectTorch(activeStream);
+              }
+              return;
+            }
+            // Fallback to native BarcodeDetector (Chrome Android/Desktop)
+            const stream = await navigator.mediaDevices.getUserMedia(constraints);
+            if (disposed) { stream.getTracks().forEach(t => t.stop()); return; }
+            activeStream = stream;
+            videoEl.srcObject = stream;
+            await videoEl.play();
+            detectTorch(stream);
+            if ("BarcodeDetector" in window) {
+              const det = new window.BarcodeDetector({
+                formats: ["ean_13","ean_8","code_128","code_39","upc_a","upc_e","itf","qr_code"]
+              });
+              const tick = async () => {
+                if (disposed || paused || !activeStream) return;
+                try {
+                  const codes = await det.detect(videoEl);
+                  if (codes && codes.length && codes[0].rawValue) handleCode(codes[0].rawValue);
+                } catch (e) {}
+                rafTimer = setTimeout(tick, 180);
+              };
+              tick();
+            } else {
+              showErr("المتصفح يحتاج مكتبة قراءة الباركود أو استخدم زر «التقاط / صورة».");
+            }
+          } catch (err) {
+            showErr(describeCameraError(err));
+          }
+        }
+
+        switchBtn.addEventListener("click", () => {
+          facingMode = facingMode === "environment" ? "user" : "environment";
+          startCamera();
+        });
+        resumeBtn.addEventListener("click", () => {
+          lastCode = "";
+          startCamera();
+        });
+        torchBtn.addEventListener("click", async () => {
+          try {
+            const track = activeStream && activeStream.getVideoTracks()[0];
+            if (!track) return;
+            torchOn = !torchOn;
+            await track.applyConstraints({ advanced: [{ torch: torchOn }] });
+            torchBtn.textContent = torchOn ? "الفلاش: تشغيل" : "الفلاش: إيقاف";
+          } catch (e) {
+            toast("الفلاش غير مدعوم على هذا الجهاز", "warning");
+          }
+        });
+        fileInp.addEventListener("change", async (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const url = URL.createObjectURL(file);
+          try {
+            if (statusEl) statusEl.textContent = "جارٍ قراءة الباركود من الصورة...";
+            let found = "";
+            const imgReader = createZXingReader();
+            if (imgReader) {
+              const res = await imgReader.decodeFromImageUrl(url);
+              if (res && res.getText) found = res.getText();
+            } else if ("BarcodeDetector" in window) {
+              const bmp = await createImageBitmap(file);
+              const det = new window.BarcodeDetector();
+              const codes = await det.detect(bmp);
+              if (codes && codes[0]) found = codes[0].rawValue;
+            }
+            if (found) {
+              paused = false;
+              lastCode = "";
+              handleCode(found);
+            } else {
+              toast("لم يُعثر على باركود واضح في الصورة — قرّب الكاميرا وأعد المحاولة", "warning");
+              if (statusEl) statusEl.textContent = "حاول التقاط صورة أوضح للباركود";
+            }
+          } catch (err) {
+            toast("لم تتم قراءة باركود من الصورة — تأكد من وضوح الإضاءة", "warning");
+            if (statusEl) statusEl.textContent = "تعذّرت قراءة الصورة";
+          } finally {
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+            fileInp.value = "";
+          }
+        });
+
+        activeScanCleanup = () => {
+          disposed = true;
+          stopStreamOnly();
+        };
+
+        startCamera();
+      }
+
+      function openCameraFieldScanner(opts = {}) {
+        const title = opts.title || "مسح الباركود بكاميرا الهاتف";
+        const continuous = !!opts.continuous;
+        openModal(title, `
+          <div class="space-y-3">
+            <div id="cfs-slot"></div>
+            <div id="cfs-log" class="text-xs text-center text-[var(--muted-foreground)]">${continuous ? "المسح المستمر مفعّل — يمكنك مسح أكثر من صنف بالتتابع" : "وجّه الكاميرا نحو الباركود"}</div>
+          </div>
+        `, `<button type="button" onclick="document.getElementById('modal-close-btn').click()" class="px-4 py-2 rounded-lg border border-[var(--border)] text-xs font-medium">إغلاق</button>`, "max-w-md");
+
+        mountCameraScanner(document.getElementById("cfs-slot"), {
+          continuous,
+          onScan(code) {
+            const log = document.getElementById("cfs-log");
+            const msg = opts.onScan ? opts.onScan(code) : null;
+            if (log && msg) log.innerHTML = msg;
+            if (!continuous) {
+              setTimeout(() => closeModal(), 250);
+            }
+          }
+        });
+      }
+
+      function openQuickScanModal(initialMode = "type") {
         openModal("فحص سريع بالباركود", `
           <div class="space-y-3">
-            <input id="qs-input" type="text" autofocus placeholder="امسح الباركود أو اكتب جزءاً من الاسم / SKU..."
-              class="w-full px-3 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-sm font-mono focus-ring" />
-            <div id="qs-result" class="text-xs text-[var(--muted-foreground)] text-center py-4">أدخل الباركود أو اضغط Enter</div>
+            <div class="grid grid-cols-2 gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] p-1 text-xs">
+              <button id="qs-mode-type" type="button" class="py-2 rounded-md font-semibold transition">كتابة / قارئ USB</button>
+              <button id="qs-mode-cam" type="button" class="py-2 rounded-md font-semibold transition flex items-center justify-center gap-1.5">${CAMERA_ICON_SVG}<span>كاميرا الهاتف</span></button>
+            </div>
+            <div id="qs-type-panel">
+              <div class="flex gap-1.5">
+                <input id="qs-input" type="text" placeholder="اكتب الباركود أو اسم الصنف أو SKU..."
+                  class="flex-1 min-w-0 px-3 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-sm font-mono focus-ring" />
+                <button id="qs-search-btn" type="button" class="px-3.5 py-2.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold whitespace-nowrap">فحص</button>
+              </div>
+            </div>
+            <div id="qs-cam-panel" class="hidden"></div>
+            <div id="qs-result" class="text-xs text-[var(--muted-foreground)] text-center py-3">اكتب الباركود أو افتح كاميرا الهاتف للمسح الفوري</div>
           </div>
         `, "", "max-w-md");
 
         const inp = document.getElementById("qs-input");
         const res = document.getElementById("qs-result");
-        const lookup = () => {
-          const q = inp.value.trim().toLowerCase();
+        const btnType = document.getElementById("qs-mode-type");
+        const btnCam = document.getElementById("qs-mode-cam");
+        const panelType = document.getElementById("qs-type-panel");
+        const panelCam = document.getElementById("qs-cam-panel");
+
+        const renderMatches = (rawQuery) => {
+          const raw = String(rawQuery || "").trim();
+          const q = raw.toLowerCase();
           if (!q) {
             res.innerHTML = `<span class="text-[var(--muted-foreground)]">أدخل الباركود أو اسم الصنف</span>`;
             return;
           }
-          const matches = state.products.filter(p => (p.barcode || "").toLowerCase() === q || p.name.toLowerCase().includes(q) || (p.sku || "").toLowerCase().includes(q)).slice(0, 5);
+          const exact = state.products.filter(p => (p.barcode || "").toLowerCase() === q);
+          const matches = exact.length
+            ? exact
+            : state.products.filter(p => p.name.toLowerCase().includes(q) || (p.sku || "").toLowerCase().includes(q) || (p.barcode || "").toLowerCase().includes(q)).slice(0, 6);
+
           if (matches.length === 0) {
-            res.innerHTML = `<span class="text-[var(--error)]">لم يتم العثور على صنف مطابق</span>`;
+            res.innerHTML = `
+              <div class="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-center space-y-2.5">
+                <div class="text-xs font-semibold text-[var(--error)]">لم يتم العثور على صنف بهذا الباركود / الاسم</div>
+                <div class="font-mono text-sm font-bold text-[var(--foreground)]">${esc(raw)}</div>
+                <button id="qs-add-new" type="button" class="w-full py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold">+ إضافة كصنف جديد بهذا الباركود</button>
+              </div>`;
+            document.getElementById("qs-add-new").addEventListener("click", () => {
+              closeModal();
+              openProductModal(null, raw);
+            });
             return;
           }
+
           res.innerHTML = matches.map(p => `
             <div class="text-right p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] mb-2 space-y-2">
               <div class="flex items-start justify-between gap-2">
-                <div>
+                <div class="min-w-0">
                   <div class="font-bold text-sm text-[var(--foreground)]">${esc(p.name)}</div>
                   <div class="text-xs font-mono text-[var(--muted-foreground)]">${esc(p.barcode)} • رف: ${esc(p.shelf || "—")}</div>
                 </div>
                 ${stockBadgeHTML(p)}
               </div>
-              <div class="flex items-center justify-between text-xs">
+              <div class="flex items-center justify-between text-xs gap-2 flex-wrap">
                 <span>المتوفر: <strong class="tabular-nums text-[var(--foreground)]">${p.qty} ${esc(p.unit)}</strong></span>
                 <span class="font-bold text-[var(--foreground)] tabular-nums">${fmtMoneyPlain(p.price, p.currency, state.ui.currencyMode === "USD" ? "USD" : "IQD")}</span>
                 ${expiryBadgeHTML(p.expiry)}
@@ -2744,9 +3186,10 @@
                 <button data-qs-edit="${p.id}" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] text-xs">تعديل</button>
               </div>
             </div>`).join("");
-          res.querySelectorAll("[data-qs-move]").forEach(b => b.addEventListener("click", () => openQuickMoveModal(b.dataset.qsMove)));
-          res.querySelectorAll("[data-qs-edit]").forEach(b => b.addEventListener("click", () => openProductModal(b.dataset.qsEdit)));
+          res.querySelectorAll("[data-qs-move]").forEach(b => b.addEventListener("click", () => { stopActiveScanner(); openQuickMoveModal(b.dataset.qsMove); }));
+          res.querySelectorAll("[data-qs-edit]").forEach(b => b.addEventListener("click", () => { stopActiveScanner(); openProductModal(b.dataset.qsEdit); }));
           res.querySelectorAll("[data-qs-inv]").forEach(b => b.addEventListener("click", () => {
+            stopActiveScanner();
             if (!state.ui.invoiceDraft) resetInvoiceDraft("sale");
             addProductToInvoiceDraft(b.dataset.qsInv);
             state.ui.activeTab = "invoices";
@@ -2756,8 +3199,37 @@
             toast("تمت إضافة الصنف إلى الفاتورة");
           }));
         };
-        inp.addEventListener("input", lookup);
-        inp.focus();
+
+        const setMode = (mode) => {
+          const isCam = mode === "cam";
+          btnType.className = "py-2 rounded-md font-semibold transition " + (!isCam ? "bg-[var(--primary)] text-[var(--primary-foreground)]" : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]");
+          btnCam.className = "py-2 rounded-md font-semibold transition flex items-center justify-center gap-1.5 " + (isCam ? "bg-[var(--primary)] text-[var(--primary-foreground)]" : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]");
+          if (isCam) {
+            panelType.classList.add("hidden");
+            panelCam.classList.remove("hidden");
+            mountCameraScanner(panelCam, {
+              continuous: false,
+              onScan(code) {
+                inp.value = code;
+                renderMatches(code);
+              }
+            });
+          } else {
+            stopActiveScanner();
+            panelCam.classList.add("hidden");
+            panelCam.innerHTML = "";
+            panelType.classList.remove("hidden");
+            setTimeout(() => inp.focus(), 40);
+          }
+        };
+
+        btnType.addEventListener("click", () => setMode("type"));
+        btnCam.addEventListener("click", () => setMode("cam"));
+        inp.addEventListener("input", () => renderMatches(inp.value));
+        inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); renderMatches(inp.value); } });
+        document.getElementById("qs-search-btn").addEventListener("click", () => renderMatches(inp.value));
+
+        setMode(initialMode === "cam" ? "cam" : "type");
       }
 
       function buildInvoiceHTML(inv, format = "a4") {
@@ -3118,6 +3590,22 @@
               }
             }
           });
+          document.getElementById("qm-cam-btn")?.addEventListener("click", () => {
+            openCameraFieldScanner({
+              title: "مسح باركود لحركة مخزنية",
+              continuous: false,
+              onScan(code) {
+                qmBc.value = code;
+                const found = state.products.find(p => (p.barcode || "").toLowerCase() === code.trim().toLowerCase());
+                if (found) {
+                  document.getElementById("qm-product").value = found.id;
+                  toast(`تم اختيار: ${found.name}`);
+                } else {
+                  toast("الباركود غير مسجل: " + code, "error");
+                }
+              }
+            });
+          });
           qmForm.addEventListener("submit", (e) => {
             e.preventDefault();
             const pid = document.getElementById("qm-product").value;
@@ -3172,6 +3660,25 @@
             }
           });
         }
+        document.getElementById("count-cam-btn")?.addEventListener("click", () => {
+          openCameraFieldScanner({
+            title: "الجرد الفعلي بالكاميرا (+1 لكل مسحة)",
+            continuous: true,
+            onScan(code) {
+              const p = state.products.find(x => (x.barcode || "").toLowerCase() === code.trim().toLowerCase());
+              if (!p) {
+                toast("الباركود غير موجود: " + code, "error");
+                return `<span class="text-[var(--error)]">غير موجود: <strong class="font-mono">${esc(code)}</strong></span>`;
+              }
+              const cur = state.ui.countDraft[p.id];
+              const nextVal = (cur !== undefined && cur !== "" ? Number(cur) : 0) + 1;
+              state.ui.countDraft[p.id] = String(nextVal);
+              render();
+              toast(`+1 ${p.name} (المعدود: ${nextVal})`);
+              return `<span class="text-[var(--success)] font-bold">✓ ${esc(p.name)} — المعدود الآن: ${nextVal}</span>`;
+            }
+          });
+        });
 
         // Invoices sub-tabs
         document.querySelectorAll("[data-inv-sub]").forEach(b => b.addEventListener("click", () => {
@@ -3244,6 +3751,24 @@
               render();
               document.getElementById("invd-barcode")?.focus();
             }
+          });
+          document.getElementById("invd-cam-btn")?.addEventListener("click", () => {
+            openCameraFieldScanner({
+              title: "إضافة أصناف للفاتورة بالكاميرا",
+              continuous: true,
+              onScan(code) {
+                const found = state.products.find(p => (p.barcode || "").toLowerCase() === code.trim().toLowerCase());
+                if (!found) {
+                  toast("الباركود غير مسجل: " + code, "error");
+                  return `<span class="text-[var(--error)]">غير مسجل: <strong class="font-mono">${esc(code)}</strong></span>`;
+                }
+                addProductToInvoiceDraft(found.id);
+                render();
+                const it = state.ui.invoiceDraft.items.find(x => x.productId === found.id);
+                toast(`أضيف: ${found.name} (الكمية: ${it ? it.qty : 1})`);
+                return `<span class="text-[var(--success)] font-bold">✓ ${esc(found.name)} — الكمية بالفاتورة: ${it ? it.qty : 1}</span>`;
+              }
+            });
           });
           document.getElementById("invd-add-btn")?.addEventListener("click", () => {
             const pid = document.getElementById("invd-pick-prod").value;
@@ -3408,7 +3933,7 @@
         });
       });
       document.getElementById("btn-edit-rate").addEventListener("click", openRateModal);
-      document.getElementById("btn-quick-scan").addEventListener("click", openQuickScanModal);
+      document.getElementById("btn-quick-scan").addEventListener("click", () => openQuickScanModal("type"));
       document.getElementById("btn-go-alerts").addEventListener("click", () => {
         state.ui.activeTab = "alerts";
         state.ui.alertFilter = "all";
